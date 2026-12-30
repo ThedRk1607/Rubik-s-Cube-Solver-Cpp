@@ -1,0 +1,187 @@
+//
+// Test suite for the Rubik's Cube solver.
+// Verifies: cube models stay in sync, move/invert correctness, solver
+// correctness (DFS, BFS, IDDFS, IDA*) and pattern-database round-trips.
+//
+
+#include "../bits-stdc++.h"
+#include "../Model/RubiksCube3dArray.cpp"
+#include "../Model/RubiksCube1dArray.cpp"
+#include "../Model/RubiksCubeBitboard.cpp"
+#include "../Solver/DFSSolver.h"
+#include "../Solver/BFSSolver.h"
+#include "../Solver/IDDFSSolver.h"
+#include "../Solver/IDAstarSolver.h"
+#include "../PatternDatabases/CornerDBMaker.h"
+
+using namespace std;
+
+static int testsRun = 0;
+static int testsFailed = 0;
+
+#define CHECK(cond, msg)                                                        \
+    do {                                                                        \
+        testsRun++;                                                             \
+        if (!(cond)) {                                                          \
+            testsFailed++;                                                      \
+            cout << "[FAIL] " << msg << " (line " << __LINE__ << ")\n";         \
+        }                                                                       \
+    } while (0)
+
+// Deterministic pseudo-random move sequence (same for every model).
+static vector<RubiksCube::MOVE> makeSequence(unsigned len, unsigned seed) {
+    vector<RubiksCube::MOVE> seq;
+    srand(seed);
+    for (unsigned i = 0; i < len; i++)
+        seq.push_back(static_cast<RubiksCube::MOVE>(rand() % 18));
+    return seq;
+}
+
+static void applyAll(RubiksCube &cube, const vector<RubiksCube::MOVE> &seq) {
+    for (auto m : seq) cube.move(m);
+}
+
+// ---------------------------------------------------------------------------
+// 1. Model consistency: all three representations must agree after random moves
+// ---------------------------------------------------------------------------
+static void testModelConsistency() {
+    cout << "== Model consistency ==\n";
+    for (unsigned seed = 1; seed <= 25; seed++) {
+        auto seq = makeSequence(50, seed);
+        RubiksCube3dArray c3;
+        RubiksCube1dArray c1;
+        RubiksCubeBitboard cb;
+        applyAll(c3, seq);
+        applyAll(c1, seq);
+        applyAll(cb, seq);
+
+        bool equal = true;
+        for (int f = 0; f < 6 && equal; f++)
+            for (int r = 0; r < 3 && equal; r++)
+                for (int col = 0; col < 3 && equal; col++) {
+                    auto face = static_cast<RubiksCube::FACE>(f);
+                    equal = c3.getColor(face, r, col) == c1.getColor(face, r, col) &&
+                            c3.getColor(face, r, col) == cb.getColor(face, r, col);
+                }
+        CHECK(equal, "models disagree after 50 random moves (seed " << seed << ")");
+        CHECK(c3.isSolved() == c1.isSolved() && c1.isSolved() == cb.isSolved(),
+              "isSolved disagrees (seed " << seed << ")");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Move / invert / corner helpers
+// ---------------------------------------------------------------------------
+static void testMoveInvert() {
+    cout << "== Move & invert ==\n";
+    for (int m = 0; m < 18; m++) {
+        auto move = static_cast<RubiksCube::MOVE>(m);
+        RubiksCubeBitboard cube;
+        applyAll(cube, makeSequence(20, 77));
+        RubiksCubeBitboard copy = cube;
+        cube.move(move);
+        cube.invert(move);
+        CHECK(cube == copy, "move+invert must restore state: " << RubiksCube::getMove(move));
+        cube.move(move);
+        cube.move(move);
+        cube.invert(move);
+        cube.invert(move);
+        CHECK(cube == copy, "2x move + 2x invert must restore: " << RubiksCube::getMove(move));
+    }
+
+    // Every corner index/orientation must be valid on random states.
+    for (unsigned seed = 1; seed <= 25; seed++) {
+        RubiksCubeBitboard cube;
+        applyAll(cube, makeSequence(30, seed));
+        bool ok = true;
+        for (uint8_t c = 0; c < 8; c++) {
+            ok = ok && cube.getCornerIndex(c) < 8 && cube.getCornerOrientation(c) < 3;
+        }
+        CHECK(ok, "corner index/orientation out of range (seed " << seed << ")");
+    }
+
+    // Solved cube: corner index must be a valid DB entry.
+    RubiksCubeBitboard solved;
+    CornerPatternDatabase db;
+    CHECK(db.getDatabaseIndex(solved) < 88179840, "solved cube corner index within DB range");
+}
+
+// ---------------------------------------------------------------------------
+// 3. Solvers
+// ---------------------------------------------------------------------------
+static void testSolvers() {
+    cout << "== Solvers ==\n";
+
+    // --- DFS: shuffle exactly `d` moves, DFS with depth >= d always succeeds ---
+    for (int d = 1; d <= 6; d++) {
+        RubiksCubeBitboard cube;
+        auto shuffle = makeSequence(d, 100 + d);
+        applyAll(cube, shuffle);
+        DFSSolver<RubiksCubeBitboard, HashBitboard> dfs(cube, d);
+        auto sol = dfs.solve();
+        CHECK(dfs.rubiksCube.isSolved(), "DFS must solve " << d << "-move shuffle");
+    }
+
+    // --- BFS: shuffle 6 moves, verify solution solves the cube ---
+    {
+        RubiksCubeBitboard cube;
+        applyAll(cube, makeSequence(6, 555));
+        BFSSolver<RubiksCubeBitboard, HashBitboard> bfs(cube);
+        auto sol = bfs.solve();
+        CHECK(bfs.rubiksCube.isSolved(), "BFS must solve 6-move shuffle");
+        CHECK(sol.size() <= 6, "BFS solution must be optimal (<=6 moves)");
+    }
+
+    // --- IDDFS: shuffle 7 moves, verify solution ---
+    {
+        RubiksCubeBitboard cube;
+        applyAll(cube, makeSequence(7, 321));
+        IDDFSSolver<RubiksCubeBitboard, HashBitboard> iddfs(cube, 7);
+        auto sol = iddfs.solve();
+        CHECK(iddfs.rubiksCube.isSolved(), "IDDFS must solve 7-move shuffle");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Pattern database: build, persist, reload, IDA*
+// ---------------------------------------------------------------------------
+static void testPatternDatabase() {
+    cout << "== Corner pattern database ==\n";
+    const string dbPath = "Databases/test_cornerDB.txt";
+
+    {
+        CornerDBMaker maker(dbPath, 0x99);
+        maker.bfsAndStore();
+    }
+
+    // Reload and sanity check.
+    {
+        RubiksCubeBitboard solved;
+        IDAstarSolver<RubiksCubeBitboard, HashBitboard> probe(solved, dbPath);
+        // If fromFile failed the constructor would have thrown; reaching here is success.
+        CHECK(true, "database file loads");
+        CHECK(probe.isDbLoaded(), "database must report loaded state");
+    }
+
+    // --- IDA* end-to-end on several shuffles ---
+    for (int d = 5; d <= 13; d += 4) {
+        RubiksCubeBitboard cube;
+        applyAll(cube, makeSequence(d, 900 + d));
+        IDAstarSolver<RubiksCubeBitboard, HashBitboard> ida(cube, dbPath);
+        auto sol = ida.solve();
+        CHECK(ida.rubiksCube.isSolved(), "IDA* must solve " << d << "-move shuffle");
+    }
+
+    remove(dbPath.c_str());
+}
+
+int main() {
+    cout << "Running Rubik's Cube solver test suite...\n\n";
+    testModelConsistency();
+    testMoveInvert();
+    testSolvers();
+    testPatternDatabase();
+
+    cout << "\n" << testsRun << " checks run, " << testsFailed << " failed\n";
+    return testsFailed == 0 ? 0 : 1;
+}
