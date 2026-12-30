@@ -151,9 +151,14 @@ static void testPatternDatabase() {
 
     filesystem::create_directories("Databases");  // fresh checkouts have no Databases/
 
+    // CI_QUICK=1: shallow database + shallow IDA* checks so CI finishes in seconds.
+    // Default (local): full depth-8 database (~1 min build) and deeper searches.
+    bool quick = getenv("CI_QUICK") != nullptr;
+    int dbDepth = quick ? 5 : 8;
+
     {
         CornerDBMaker maker(dbPath, 0x99);
-        maker.bfsAndStore();  // full depth-8 DB; keeps IDA* searches fast (~2s)
+        maker.bfsAndStore(dbDepth);
     }
 
     // Reload and sanity check.
@@ -166,7 +171,10 @@ static void testPatternDatabase() {
     }
 
     // --- IDA* end-to-end on several shuffles ---
-    for (int d = 5; d <= 13; d += 4) {
+    // Shallow scrambles only in quick mode: with a depth-5 database the corner
+    // heuristic weakens beyond ~5 moves and IDA* becomes exponentially slower.
+    vector<int> idaDepths = quick ? vector<int>{5} : vector<int>{5, 9, 13};
+    for (int d : idaDepths) {
         RubiksCubeBitboard cube;
         applyAll(cube, makeSequence(d, 900 + d));
         IDAstarSolver<RubiksCubeBitboard, HashBitboard> ida(cube, dbPath);

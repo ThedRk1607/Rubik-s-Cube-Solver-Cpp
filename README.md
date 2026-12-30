@@ -95,8 +95,12 @@ Measured on an Apple Silicon MacBook Air, Release build (`-O2`):
 The suite verifies that all three cube representations agree after random move
 sequences, that every move/invert pair restores the state, that DFS/BFS/IDDFS
 solve shuffled cubes, and that the pattern database round-trips through disk
-and lets IDA* solve 5–13 move scrambles. `rubiks_cube_bisect` is a diagnostic
+and lets IDA* solve scrambles. `rubiks_cube_bisect` is a diagnostic
 tool that pinpoints the first move on which the cube models disagree.
+
+CI runs the suite in quick mode (`CI_QUICK=1`: depth-5 database, shallow IDA*
+checks) and finishes in under a minute. The default local run builds the full
+depth-8 database (~1 min) and also verifies IDA* on 9- and 13-move scrambles.
 
 ## Project structure
 
