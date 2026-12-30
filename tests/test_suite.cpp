@@ -149,6 +149,8 @@ static void testPatternDatabase() {
     cout << "== Corner pattern database ==\n";
     const string dbPath = "Databases/test_cornerDB.txt";
 
+    filesystem::create_directories("Databases");  // fresh checkouts have no Databases/
+
     {
         CornerDBMaker maker(dbPath, 0x99);
         maker.bfsAndStore();
