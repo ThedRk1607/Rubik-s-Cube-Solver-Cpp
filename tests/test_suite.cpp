@@ -129,14 +129,16 @@ static void testSolvers() {
     }
     PROGRESS("solvers: bfs");
 
-    // --- BFS: shuffle 6 moves, verify solution solves the cube ---
+    // --- BFS: shuffle 4 moves, verify optimal solution ---
+    // BFS stores every state within the shuffle's depth (a 6-move ball is
+    // ~8M states / several GB — fine locally, too heavy for CI's 2-core runner).
     {
         RubiksCubeBitboard cube;
-        applyAll(cube, makeSequence(6, 555));
+        applyAll(cube, makeSequence(4, 555));
         BFSSolver<RubiksCubeBitboard, HashBitboard> bfs(cube);
         auto sol = bfs.solve();
-        CHECK(bfs.rubiksCube.isSolved(), "BFS must solve 6-move shuffle");
-            CHECK(sol.size() <= 6, "BFS solution must be optimal (<=6 moves)");
+        CHECK(bfs.rubiksCube.isSolved(), "BFS must solve 4-move shuffle");
+        CHECK(sol.size() <= 4, "BFS solution must be optimal (<=4 moves)");
     }
     PROGRESS("solvers: iddfs");
 
