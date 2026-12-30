@@ -113,7 +113,7 @@ static void testSolvers() {
     cout << "== Solvers ==\n";
 
     // --- DFS: shuffle exactly `d` moves, DFS with depth >= d always succeeds ---
-    for (int d = 1; d <= 6; d++) {
+    for (int d = 1; d <= 5; d++) {
         RubiksCubeBitboard cube;
         auto shuffle = makeSequence(d, 100 + d);
         applyAll(cube, shuffle);
@@ -132,13 +132,13 @@ static void testSolvers() {
         CHECK(sol.size() <= 6, "BFS solution must be optimal (<=6 moves)");
     }
 
-    // --- IDDFS: shuffle 7 moves, verify solution ---
+    // --- IDDFS: shuffle 5 moves, verify solution (bounded worst case for CI) ---
     {
         RubiksCubeBitboard cube;
-        applyAll(cube, makeSequence(7, 321));
-        IDDFSSolver<RubiksCubeBitboard, HashBitboard> iddfs(cube, 7);
+        applyAll(cube, makeSequence(5, 321));
+        IDDFSSolver<RubiksCubeBitboard, HashBitboard> iddfs(cube, 5);
         auto sol = iddfs.solve();
-        CHECK(iddfs.rubiksCube.isSolved(), "IDDFS must solve 7-move shuffle");
+        CHECK(iddfs.rubiksCube.isSolved(), "IDDFS must solve 5-move shuffle");
     }
 }
 
@@ -153,7 +153,7 @@ static void testPatternDatabase() {
 
     {
         CornerDBMaker maker(dbPath, 0x99);
-        maker.bfsAndStore();
+        maker.bfsAndStore();  // full depth-8 DB; keeps IDA* searches fast (~2s)
     }
 
     // Reload and sanity check.

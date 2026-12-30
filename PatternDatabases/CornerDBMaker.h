@@ -14,7 +14,7 @@ public:
     CornerDBMaker(string _fileName);
     CornerDBMaker(string _fileName, uint8_t init_val);
 
-    bool bfsAndStore();
+    bool bfsAndStore(int max_depth = 8);
 };
 
 

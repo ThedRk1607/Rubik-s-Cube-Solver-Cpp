@@ -11,7 +11,8 @@ CornerDBMaker::CornerDBMaker(string _fileName, uint8_t init_val) {
     cornerDB = CornerPatternDatabase(init_val);
 }
 
-bool CornerDBMaker::bfsAndStore() {
+// BFS over the corner-state graph up to max_depth moves and persist the DB.
+bool CornerDBMaker::bfsAndStore(int max_depth) {
     RubiksCubeBitboard cube;
     queue<RubiksCubeBitboard> q;
     q.push(cube);
@@ -20,7 +21,7 @@ bool CornerDBMaker::bfsAndStore() {
     while (!q.empty()) {
         int n = q.size();
         curr_depth++;
-        if (curr_depth == 9) break;
+        if (curr_depth > max_depth) break;
         for (int counter = 0; counter < n; counter++) {
             RubiksCubeBitboard node = q.front();
             q.pop();
