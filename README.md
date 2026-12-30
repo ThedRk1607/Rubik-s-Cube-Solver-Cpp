@@ -59,7 +59,32 @@ Solution (9 moves): L U2 D R F U' R' B' U
 ```
 
 The printed cube after solving is restored to the solved state (also asserted
-by the solvers themselves).
+by the solvers themselves):
+
+```
+       W W W
+       W W W
+       W W W
+
+G G G  R R R  B B B  O O O
+G G G  R R R  B B B  O O O
+G G G  R R R  B B B  O O O
+
+       Y Y Y
+       Y Y Y
+       Y Y Y
+```
+
+## Performance
+
+Measured on an Apple Silicon MacBook Air, Release build (`-O2`):
+
+| Operation | Time |
+|---|---|
+| Building the depth-8 corner pattern database (one-time, 44 MB) | ~60 s |
+| Loading the database from disk | instant (page-cached) |
+| IDA* solving a 13-move scramble, end-to-end | 0.05 – 2 s depending on scramble |
+| BFS / IDDFS on light scrambles (≤ 6 moves) | milliseconds |
 
 ## Tests
 
