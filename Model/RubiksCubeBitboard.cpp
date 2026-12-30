@@ -398,7 +398,16 @@ public:
 struct HashBitboard {
     size_t operator()(const RubiksCubeBitboard &r1) const {
         uint64_t final_hash = r1.bitboard[0];
-        for (int i = 1; i < 6; i++) final_hash ^= r1.bitboard[i];
+        for (int i = 1; i < 6; i++) {
+            // Mix each word with a multiplier before XOR: raw XOR of face words
+            // is low-entropy in the low bytes (colors 0-5) and makes libstdc++'s
+            // unordered_map degrade badly on Linux (12x slower measured).
+            final_hash ^= r1.bitboard[i] * 0x9E3779B97F4A7C15ULL + (final_hash << 6) + (final_hash >> 2);
+        }
+        // Final avalanche so every input bit affects every output bit.
+        final_hash ^= final_hash >> 33;
+        final_hash *= 0xff51afd7ed558ccdULL;
+        final_hash ^= final_hash >> 33;
         return (size_t) final_hash;
     }
 };

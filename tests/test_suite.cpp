@@ -16,6 +16,9 @@
 
 using namespace std;
 
+// Unbuffered progress markers — stdout is block-buffered on CI pipes.
+#define PROGRESS(msg) do { std::cerr << "[progress] " << msg << std::endl; } while (0)
+
 static int testsRun = 0;
 static int testsFailed = 0;
 
@@ -46,6 +49,7 @@ static void applyAll(RubiksCube &cube, const vector<RubiksCube::MOVE> &seq) {
 // ---------------------------------------------------------------------------
 static void testModelConsistency() {
     cout << "== Model consistency ==\n";
+    PROGRESS("model consistency");
     for (unsigned seed = 1; seed <= 25; seed++) {
         auto seq = makeSequence(50, seed);
         RubiksCube3dArray c3;
@@ -74,6 +78,7 @@ static void testModelConsistency() {
 // ---------------------------------------------------------------------------
 static void testMoveInvert() {
     cout << "== Move & invert ==\n";
+    PROGRESS("move & invert");
     for (int m = 0; m < 18; m++) {
         auto move = static_cast<RubiksCube::MOVE>(m);
         RubiksCubeBitboard cube;
@@ -111,6 +116,7 @@ static void testMoveInvert() {
 // ---------------------------------------------------------------------------
 static void testSolvers() {
     cout << "== Solvers ==\n";
+    PROGRESS("solvers: dfs");
 
     // --- DFS: shuffle exactly `d` moves, DFS with depth >= d always succeeds ---
     for (int d = 1; d <= 5; d++) {
@@ -119,8 +125,9 @@ static void testSolvers() {
         applyAll(cube, shuffle);
         DFSSolver<RubiksCubeBitboard, HashBitboard> dfs(cube, d);
         auto sol = dfs.solve();
-        CHECK(dfs.rubiksCube.isSolved(), "DFS must solve " << d << "-move shuffle");
+            CHECK(dfs.rubiksCube.isSolved(), "DFS must solve " << d << "-move shuffle");
     }
+    PROGRESS("solvers: bfs");
 
     // --- BFS: shuffle 6 moves, verify solution solves the cube ---
     {
@@ -129,8 +136,9 @@ static void testSolvers() {
         BFSSolver<RubiksCubeBitboard, HashBitboard> bfs(cube);
         auto sol = bfs.solve();
         CHECK(bfs.rubiksCube.isSolved(), "BFS must solve 6-move shuffle");
-        CHECK(sol.size() <= 6, "BFS solution must be optimal (<=6 moves)");
+            CHECK(sol.size() <= 6, "BFS solution must be optimal (<=6 moves)");
     }
+    PROGRESS("solvers: iddfs");
 
     // --- IDDFS: shuffle 5 moves, verify solution (bounded worst case for CI) ---
     {
@@ -155,14 +163,17 @@ static void testPatternDatabase() {
     // Default (local): full depth-8 database (~1 min build) and deeper searches.
     bool quick = getenv("CI_QUICK") != nullptr;
     int dbDepth = quick ? 5 : 8;
+    PROGRESS("pattern db: build depth " << dbDepth);
 
     {
         CornerDBMaker maker(dbPath, 0x99);
         maker.bfsAndStore(dbDepth);
     }
+    PROGRESS("pattern db: built");
 
     // Reload and sanity check.
     {
+        PROGRESS("pattern db: reload");
         RubiksCubeBitboard solved;
         IDAstarSolver<RubiksCubeBitboard, HashBitboard> probe(solved, dbPath);
         // If fromFile failed the constructor would have thrown; reaching here is success.
@@ -175,6 +186,7 @@ static void testPatternDatabase() {
     // heuristic weakens beyond ~5 moves and IDA* becomes exponentially slower.
     vector<int> idaDepths = quick ? vector<int>{5} : vector<int>{5, 9, 13};
     for (int d : idaDepths) {
+        PROGRESS("IDA* depth " << d);
         RubiksCubeBitboard cube;
         applyAll(cube, makeSequence(d, 900 + d));
         IDAstarSolver<RubiksCubeBitboard, HashBitboard> ida(cube, dbPath);
